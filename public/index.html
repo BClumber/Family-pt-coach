@@ -335,7 +335,7 @@ function guessGroup(e){
   if(/bridge|clam|squat|lunge|heel slide|calf|step|leg|hip|glute|knee|thigh|abduct|adduct/.test(n))return'legs';
   return'other';
 }
-const normName=n=>String(n||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+const normName=n=>String(n||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^a-z0-9]+/g,' ').trim().split(' ').map(w=>w.length>2&&/[^s]s$/.test(w)?w.slice(0,-1):w).join(' ');
 const newEx=o=>{const e={id:rid(),name:'',sets:2,reps:10,holdSec:0,restSec:30,side:'both',band:'',notes:'',videoId:'',videoUrl:'',videoLink:'',demo:'',...o};
   if(!GROUPS[e.group])e.group=guessGroup(e);if(e.progress===undefined)e.progress=e.group!=='stretch';return e};
 
@@ -562,8 +562,10 @@ function dayInfo(p,k){
   else if(d&&d.plan)ids=d.plan.slice();
   else if(k>=(p.since||'9'))ids=planned(p,k).map(e=>e.id);
   else ids=[];
-  const doneIds=d?Object.keys(d.checked||{}).filter(id=>d.checked[id]):[];
-  for(const id of doneIds)if(!ids.includes(id))ids.push(id);
+  const nm=id=>{const e=exById(p,id);return normName(e?e.name:(d&&d.names&&d.names[id])||id)};
+  const seen=new Map();ids=ids.filter(id=>{const k=nm(id);if(seen.has(k))return false;seen.set(k,id);return true});
+  const doneIds=[];
+  for(const id of (d?Object.keys(d.checked||{}).filter(id=>d.checked[id]):[])){const k=nm(id);const tgt=seen.has(k)?seen.get(k):id;if(!seen.has(k)){seen.set(k,id);ids.push(id)}if(!doneIds.includes(tgt))doneIds.push(tgt)}
   const list=ids.map(id=>exById(p,id)||{id,name:(d&&d.names&&d.names[id])||'Exercise (since removed)',group:'other'});
   const legacy=d&&d.dayTypeId&&p.legacy&&p.legacy.names[d.dayTypeId];
   return{d,list,doneIds,n:doneIds.length,tot:list.length,legacy,off:!!(d&&d.off)}}

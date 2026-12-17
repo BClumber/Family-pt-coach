@@ -237,6 +237,34 @@ const V3_4DAY={fn:()=>{const ex=(id,name,group,extra)=>({id,name,group,sets:2,re
   ok(t2[0]==='75%','Thu: 1 yr + made-up stretch → 6 of 8 = 75% ('+t2.join(' ')+')');
   ok(pg.errs.length===0,'no errors');await ctx.close()}
 
+ console.log('No duplicates anywhere (3-week walk with messy data)');
+ {const MESSY={fn:()=>{const s=JSON.parse(localStorage.getItem('ptc-state'));const p=s.profiles[0];
+   const ex=(id,name,group,extra)=>({id,name,group,sets:2,reps:10,holdSec:0,restSec:30,side:'both',band:'',notes:'',demo:'',videoId:'',videoUrl:'',videoLink:'',progress:group!=='stretch',...extra});
+   // same exercise saved several ways: case, plural, punctuation, extra copy with a video
+   p.lib=[ex('gb','Glute bridge','legs'),ex('gb2','Glute Bridges','legs'),ex('sq','Chair squat','legs'),ex('sq2','chair-squat','legs',{videoLink:'x'}),ex('db','Dead bug','core'),ex('bd','Bird dog','core'),ex('bd2','Bird Dogs','core'),
+     ex('yr','Prone Y raise','upper'),ex('cp','Counter push-up','upper'),ex('cp2','Counter push ups','upper'),ex('fs','Figure-4 stretch','stretch',{reps:1,holdSec:30})];
+   p.week={1:['gb','gb2','db','fs','fs'],2:['yr','cp','cp2'],3:['sq','sq2','bd','bd2'],4:['yr','cp'],5:['gb','db','bd2','fs'],6:[],0:[]};p.trainDays=[1,2,3,4,5];p.auto=false;s.exampleBanner=false;s.t=Date.now();
+   localStorage.setItem('ptc-state',JSON.stringify(s));
+   // an old day that used an id since deleted, under a name that exists now, plus both copies ticked
+   const D={};D[p.id+'_2026-11-06']={pid:p.id,date:'2026-11-06',checked:{old1:true,gb:true,gb2:true},names:{old1:'Glute bridge'},reps:{},plan:['old1','gb','gb2','db'],t:1};
+   localStorage.setItem('ptc-days',JSON.stringify(D))}};
+  const{ctx,pg}=await open(b,{seed:MESSY});const dup=a=>{const k=a.map(x=>x.trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/(\w+[^s\W])s\b/g,'$1').trim());return k.filter((x,i)=>k.indexOf(x)!==i)};
+  const bad=[];let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+  for(let i=0;i<21;i++){const day=new Date(at(MON)+i*864e5);const iso=day.getFullYear()+'-'+String(day.getMonth()+1).padStart(2,'0')+'-'+String(day.getDate()).padStart(2,'0');
+    await setDay(pg,iso+'T09:00:00');
+    const today=await pg.locator('#main .check h3').allTextContents();const d1=dup(today);if(d1.length)bad.push(iso+' Today: '+d1);
+    const up=await pg.locator('[data-a=peek] .n').allTextContents();for(const r of up){const l=(r.split('\n')[1]||r).split(/ · |, /);const d=dup(l.slice(1));if(d.length)bad.push(iso+' Coming up: '+d)}
+    // tick a random subset, sometimes including carried-over ones
+    const n=await pg.locator('#main .check [data-a=check]').count();for(let j=n-1;j>=0;j--)if(rnd()<0.55){await pg.locator('#main .check [data-a=check]').nth(j).click();await pg.waitForTimeout(120)}
+    await pg.waitForTimeout(450);
+    await go(pg,'week');for(let c=0;c<7;c++){await pg.click('.wk button >> nth='+c);const nm=await pg.locator('#daydetail .dlist li span:nth-child(2)').allTextContents();const d=dup(nm);if(d.length)bad.push(iso+' Week day '+c+': '+d)}
+    if(i===0){await pg.click('[data-a=wkprev]').catch(()=>{});for(let c=0;c<7;c++){await pg.click('.wk button >> nth='+c);const nm=await pg.locator('#daydetail .dlist li span:nth-child(2)').allTextContents();const d=dup(nm);if(d.length)bad.push('last week day '+c+': '+d)}}
+    if(i%7===6){await go(pg,'stats');const nm=(await pg.locator('#main .bars >> nth=1 >> .bar .lbl').allTextContents()).map(x=>x.replace(/\s\d+\/\d+$/,''));const d=dup(nm);if(d.length)bad.push(iso+' Stats: '+d)}
+    await go(pg,'today')}
+  ok(bad.length===0,'no exercise listed twice on any day, in Today, Coming up, Week or Stats'+(bad.length?' — '+bad.slice(0,6).join(' | '):''));
+  const st=(await stored(pg)).st.profiles[0];const names=st.lib.map(e=>e.name);ok(names.length===7,'messy copies merged into 7 exercises ('+names.join(', ')+')');
+  ok(pg.errs.length===0,'no errors '+pg.errs.join(' '));await ctx.close()}
+
  console.log('Video upload');
  {const{ctx,pg}=await open(b);await go(pg,'program');await pg.click('[data-a=ptab][data-id=all]');await pg.click('[data-a=exedit] >> nth=0');
   await pg.setInputFiles('#f-vid',path.join(__dirname,'..','public','demos','clamshell.mp4'));await pg.waitForSelector('[data-a=vremove]');await pg.click('[data-a=exsave]');await pg.waitForTimeout(500);
