@@ -219,6 +219,24 @@ const V3_4DAY={fn:()=>{const ex=(id,name,group,extra)=>({id,name,group,sets:2,re
   await go(pg,'program');await pg.click('[data-a=editprof]');await pg.setInputFiles('#f-restore',f);await pg.waitForTimeout(500);await go(pg,'today');
   ok(await pg.locator('.check.on').count()===1,'restore brings check-offs back');ok(pg.errs.length===0,'no errors');await ctx.close()}
 
+ console.log('Compliance stats');
+ {const{ctx,pg}=await open(b,{seed:CUSTOM});await go(pg,'stats');ok((await T(pg,'#main')).includes('Nothing to measure yet'),'empty until a workout day has passed');
+  await go(pg,'today');await tick(pg,'Glute bridge');await tick(pg,'Dead bug');          // Mon 2 of 3
+  await setDay(pg,'2026-11-11T09:00:00');                                                  // Tue skipped entirely (0 of 1)
+  for(const n of ['Chair squat','Bird dog','Glute bridge'])await tick(pg,n);               // Wed 3 of 3
+  await setDay(pg,'2026-11-12T09:00:00');await go(pg,'stats');const m=await T(pg,'#main');
+  const top=await pg.locator('#main .stats >> nth=0 >> .stat b').allTextContents();
+  ok(top[0]==='71%'&&top[2]==='71%','5 of 7 scheduled done = 71% ('+top.join(' ')+')');
+  ok(/1\s*all done/.test(m)&&/1\s*partly/.test(m)&&/1\s*missed/.test(m),'workout days: 1 all done, 1 partly, 1 missed');
+  const ex=await pg.locator('#main .bars >> nth=1 >> .bar .lbl').allTextContents();ok(ex[0].startsWith('Prone Y raise')||ex[0].startsWith('Figure-4'),'least-done exercise listed first');
+  const gb=await pg.locator('.bar:has(.lbl:text-matches("^Glute bridge")) .pct').textContent();ok(gb==='100%','Glute bridge 2/2 = 100%');
+  ok(await pg.locator('.wkbars > div').count()===8,'8-week trend');
+  // a carried-over exercise done later counts as made up
+  await go(pg,'today');await pg.click('.check.carry:has(h3:text-is("Figure-4 stretch")) [data-a=check]');await pg.waitForTimeout(450);
+  await setDay(pg,'2026-11-13T09:00:00');await go(pg,'stats');const t2=await pg.locator('#main .stats >> nth=0 >> .stat b').allTextContents();
+  ok(t2[0]==='75%','Thu: 1 yr + made-up stretch → 6 of 8 = 75% ('+t2.join(' ')+')');
+  ok(pg.errs.length===0,'no errors');await ctx.close()}
+
  console.log('Video upload');
  {const{ctx,pg}=await open(b);await go(pg,'program');await pg.click('[data-a=ptab][data-id=all]');await pg.click('[data-a=exedit] >> nth=0');
   await pg.setInputFiles('#f-vid',path.join(__dirname,'..','public','demos','clamshell.mp4'));await pg.waitForSelector('[data-a=vremove]');await pg.click('[data-a=exsave]');await pg.waitForTimeout(500);

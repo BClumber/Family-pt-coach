@@ -94,7 +94,24 @@ main .wrap{padding-block:16px;display:flex;flex-direction:column;gap:14px}
 .sw{width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.25)}
 .tag{font-size:13px;color:var(--accent);font-weight:700;display:inline-flex;gap:4px;align-items:center}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav.tabs .wrap{display:grid;grid-template-columns:repeat(3,1fr)}
+nav.tabs .wrap{display:grid;grid-template-columns:repeat(4,1fr)}
+.pct{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700}
+.pct.ok{color:var(--ok)}.pct.mid{color:var(--warn)}.pct.low{color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(0,9.5em) 1fr 3.2em;gap:10px;align-items:center;font-size:14px}
+.bar .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .trk{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar .trk i{display:block;height:100%;border-radius:6px;background:var(--ok)}
+.bar .trk i.mid{background:var(--warn)}.bar .trk i.low{background:var(--bad)}
+.bar .pct{text-align:right;font-size:13px}
+.wkbars{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;align-items:end;height:130px}
+.wkbars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;min-width:0}
+.wkbars i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:var(--ok);min-height:2px}
+.wkbars i.mid{background:var(--warn)}.wkbars i.low{background:var(--bad)}.wkbars i.none{background:var(--line)}
+.wkbars span{font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.wkbars b{font-size:11px;font-family:var(--mono)}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line)}
+.split i{display:block;height:100%}
 nav.tabs button{background:none;border:0;padding:10px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted);font-weight:700}
 nav.tabs button svg{width:24px;height:24px}
 nav.tabs button[aria-current="page"]{color:var(--accent)}
@@ -215,6 +232,7 @@ video.vid{width:100%;max-width:100%;border-radius:12px;background:#000;max-heigh
 <nav class="tabs" id="tabs"><div class="wrap">
   <button data-a="nav" data-id="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>Today</button>
   <button data-a="nav" data-id="week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Week</button>
+  <button data-a="nav" data-id="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</button>
   <button data-a="nav" data-id="program"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/></svg>Program</button>
 </div></nav>
 <div id="modal" hidden></div>
@@ -505,7 +523,7 @@ function render(){
   if(S){renderSession();return}
   $('chips').innerHTML=ST.profiles.map(p=>'<button class="chip" data-a="prof" data-id="'+p.id+'" aria-pressed="'+(p.id===ST.activeId)+'">'+avatar(p)+esc(p.name)+'</button>').join('')+'<button class="chip add" data-a="addprof">+ Person</button>';
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.id===view?'page':'false'));
-  $('main').innerHTML=view==='today'?vToday():view==='week'?vWeek():vProgram();
+  $('main').innerHTML=view==='today'?vToday():view==='week'?vWeek():view==='stats'?vStats():vProgram();
 }
 function exCard(p,ex,d,today,tag,movedFrom){
   const on=!!(d&&d.checked[ex.id]),reps=(on&&d.reps&&d.reps[ex.id])||repsFor(p,ex,today),v=vidSrc(ex),open=openVid.has(ex.id);
@@ -608,6 +626,57 @@ function chart(pts){
   pts.forEach((p,i)=>{const e=i===pts.length-1;s+='<circle class="'+(e?'end':'pt')+'" cx="'+x(i)+'" cy="'+y(p.pain)+'" r="'+(e?5:3.5)+'"/>'});
   const f=parseKey(pts[0].date),l=parseKey(pts[pts.length-1].date);
   return s+'<text x="'+L+'" y="'+(H-5)+'">'+(f.getMonth()+1)+'/'+f.getDate()+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end">'+(l.getMonth()+1)+'/'+l.getDate()+'</text></svg>'}
+/* ============ compliance stats ============ */
+// A day's scheduled exercises: the saved plan for past days, otherwise today's schedule.
+function planIds(p,k){const d=docOf(p,k);if(d&&d.plan&&k<dayKey())return [...new Set(d.plan)].filter(id=>exById(p,id));return k>=(p.since||'9')?planned(p,k).map(e=>e.id):[]}
+function compliance(p,from,to){
+  const r={sched:0,done:0,madeUp:0,full:0,part:0,miss:0,off:0,moved:0,skipped:0,byG:{},byEx:{},from,to};
+  const f0=firstDate(p),start=from>f0?from:f0;
+  for(let k=start;k<=to;k=addDays(k,1)){
+    const d=docOf(p,k);
+    if(d&&d.out)for(const id in d.out){const v=d.out[id];if(v==='skip')r.skipped++;else if(v&&!d.off)r.moved++}
+    if(d&&d.off){r.off++;continue}
+    const plan=planIds(p,k);if(!plan.length&&!(d&&anyChecked(d)))continue;
+    const chk=id=>!!(d&&d.checked&&d.checked[id]);let n=0;
+    for(const id of plan){const e=exById(p,id);if(!e)continue;const ok=chk(id);r.sched++;if(ok){r.done++;n++}
+      const g=r.byG[e.group]=r.byG[e.group]||{s:0,d:0};g.s++;if(ok)g.d++;
+      const x=r.byEx[id]=r.byEx[id]||{s:0,d:0,m:0};x.s++;if(ok)x.d++}
+    if(d&&d.checked)for(const id in d.checked)if(d.checked[id]&&!plan.includes(id)&&exById(p,id)){r.madeUp++;const x=r.byEx[id]=r.byEx[id]||{s:0,d:0,m:0};x.m++}
+    if(plan.length){if(n>=plan.length)r.full++;else if(n>0)r.part++;else r.miss++}
+  }
+  r.pct=r.sched?Math.min(100,Math.round((r.done+r.madeUp)/r.sched*100)):null;return r}
+const pctCls=v=>v==null?'':v>=80?'ok':v>=50?'mid':'low';
+const pctTxt=v=>v==null?'–':v+'%';
+function bestStreak(p){const set=new Set(Object.values(DD).filter(x=>x&&x.pid===p.id&&anyChecked(x)).map(x=>x.date));let best=0,cur=0;
+  for(let k=firstDate(p);k<=dayKey();k=addDays(k,1)){const d=docOf(p,k);if(set.has(k)){cur++;if(cur>best)best=cur}else if(k===dayKey()){}else if(!(d&&d.off)&&isTrainDay(p,k)&&k>=(p.since||'0'))cur=0}return best}
+function vStats(){
+  const p=prof(),today=dayKey(),y=addDays(today,-1),since=firstDate(p);
+  const r7=compliance(p,addDays(today,-7),y),r30=compliance(p,addDays(today,-30),y),rAll=compliance(p,since,y);
+  const td=docOf(p,today),tl=planned(p,today),tdone=tl.filter(e=>td&&td.checked&&td.checked[e.id]).length;
+  let h='<h2 style="font-size:22px">'+esc(p.name)+'’s compliance</h2><p class="small muted" style="margin:0">How much of the scheduled work got done. Counts days up to yesterday, from '+esc(fmtDay(since))+'. Exercises done later as carry-overs count too.</p>';
+  if(!rAll.sched)return h+'<section class="card"><p class="muted" style="margin:0">Nothing to measure yet. Stats start after your first scheduled workout day has passed.</p></section>';
+  h+='<div class="stats"><div class="stat"><b class="pct '+pctCls(r7.pct)+'">'+pctTxt(r7.pct)+'</b><span>last 7 days</span></div><div class="stat"><b class="pct '+pctCls(r30.pct)+'">'+pctTxt(r30.pct)+'</b><span>last 30 days</span></div><div class="stat"><b class="pct '+pctCls(rAll.pct)+'">'+pctTxt(rAll.pct)+'</b><span>since '+esc(fmtDay(since).split(' ')[1])+'</span></div></div>';
+  h+='<div class="stats"><div class="stat"><b>'+(rAll.done+rAll.madeUp)+'</b><span>exercises done</span></div><div class="stat"><b>'+streak(p)+'</b><span>day streak</span></div><div class="stat"><b>'+bestStreak(p)+'</b><span>best streak</span></div></div>';
+  if(tl.length)h+='<p class="small muted" style="margin:0">Today so far: '+tdone+' of '+tl.length+' (not counted until tomorrow).</p>';
+  // weekly trend
+  const wks=[];const mon0=mondayOf(today);for(let w=7;w>=0;w--){const m=addDays(mon0,-7*w);const end=w===0?y:addDays(m,6);wks.push({m,r:end>=m?compliance(p,m,end):null})}
+  h+='<section class="card"><span class="eyebrow">By week</span><div class="wkbars">'+wks.map(({m,r})=>{const v=r&&r.sched?r.pct:null;return'<div title="Week of '+esc(fmtDay(m))+'"><b class="pct '+pctCls(v)+'">'+(v==null?'':v+'%')+'</b><i class="'+(v==null?'none':pctCls(v))+'" style="height:'+(v==null?2:Math.max(4,v))+'%"></i><span>'+(parseKey(m).getMonth()+1)+'/'+parseKey(m).getDate()+'</span></div>'}).join('')+'</div><p class="small muted" style="margin:0">Each bar is a Mon–Sun week. Green 80%+, amber 50–79%, red under 50%. This week counts up to yesterday.</p></section>';
+  // workout days
+  const wd30=r30.full+r30.part+r30.miss;
+  if(wd30){const seg=(n,c)=>n?'<i style="width:'+(n/wd30*100)+'%;background:var(--'+c+')"></i>':'';
+    h+='<section class="card"><span class="eyebrow">Workout days, last 30 days</span><div class="split">'+seg(r30.full,'ok')+seg(r30.part,'warn')+seg(r30.miss,'bad')+'</div><div class="row small"><span><b>'+r30.full+'</b> all done</span><span class="muted">·</span><span><b>'+r30.part+'</b> partly</span><span class="muted">·</span><span><b>'+r30.miss+'</b> missed</span>'+(r30.off?'<span class="muted">·</span><span><b>'+r30.off+'</b> days off</span>':'')+'</div>'+((r30.moved||r30.skipped)?'<p class="small muted" style="margin:0">Moved for soreness: '+r30.moved+' · Skipped: '+r30.skipped+'</p>':'')+'</section>'}
+  // muscle groups
+  const gs=Object.keys(GROUPS).filter(g=>r30.byG[g]&&r30.byG[g].s);
+  const bar=(lbl,v,sub)=>'<div class="bar"><span class="lbl">'+esc(lbl)+(sub?' <span class="muted small">'+esc(sub)+'</span>':'')+'</span><span class="trk"><i class="'+pctCls(v)+'" style="width:'+(v||0)+'%"></i></span><span class="pct '+pctCls(v)+'">'+pctTxt(v)+'</span></div>';
+  if(gs.length)h+='<section class="card"><span class="eyebrow">By muscle group, last 30 days</span><div class="bars">'+gs.map(g=>{const x=r30.byG[g];return bar(GROUPS[g].name,Math.round(x.d/x.s*100))}).join('')+'</div></section>';
+  // exercises, least-done first
+  const ex=Object.entries(r30.byEx).filter(([,x])=>x.s).map(([id,x])=>({e:exById(p,id),x,v:Math.min(100,Math.round((x.d+x.m)/x.s*100))})).filter(o=>o.e).sort((a,b)=>a.v-b.v||b.x.s-a.x.s);
+  if(ex.length)h+='<section class="card"><span class="eyebrow">By exercise, last 30 days</span><p class="small muted" style="margin:0">Least done at the top.</p><div class="bars">'+ex.map(o=>bar(o.e.name,o.v,(o.x.d+o.x.m)+'/'+o.x.s)).join('')+'</div></section>';
+  // pain trend
+  const pain=(a,b)=>{const v=Object.values(DD).filter(x=>x&&x.pid===p.id&&x.pain!=null&&x.date>=a&&x.date<=b).map(x=>x.pain);return v.length?Math.round(v.reduce((s,n)=>s+n,0)/v.length*10)/10:null};
+  const p1=pain(addDays(today,-14),today),p0=pain(addDays(today,-28),addDays(today,-15));
+  if(p1!=null||p0!=null)h+='<section class="card"><span class="eyebrow">Pain after workouts</span><div class="row"><span>Last 2 weeks: <b class="pct">'+(p1??'–')+'</b>/10</span><span class="muted">·</span><span>2 weeks before: <b class="pct">'+(p0??'–')+'</b>/10</span></div>'+(p1!=null&&p0!=null?'<p class="small muted" style="margin:0">'+(p1<p0?'Trending down.':p1>p0?'Trending up. If it keeps climbing, ease off and check with your PT.':'About the same.')+'</p>':'')+'</section>';
+  return h}
 function vProgram(){
   const p=prof(),today=dayKey();
   if(progTab===null)progTab=String(wd(today));
